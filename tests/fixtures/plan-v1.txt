@@ -1,0 +1,16 @@
+FO1
+spec Mage Fire
+date 2026-12-17
+boss 3337 Bandalar, Summit Guardian
+n 20
+pull 100 17628 Supreme Power
+pull 90 11390,17539 Greater Arcane Elixir
+pull 35 - Rumsey Rum Black Label
+weapon mainhand 85
+cd 120000 2000 12051,12052 Evocation
+cd 180000 6500 11129 Combustion
+rate 21.4 10151,25306 Fireball
+boss 3338 Second Boss
+n 12
+pull 80 17628 Supreme Power
+end 14

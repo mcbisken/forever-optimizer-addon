@@ -1,0 +1,58 @@
+# A new release when a tag like v1.0.0 is pushed. WowUp finds the zip ("-forever.zip", and release.json with the
+# "forever" flavor) in the newest releases and installs or updates the addon from it.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The TOC version matches the tag
+        run: |
+          tag="${GITHUB_REF_NAME#v}"
+          toc="$(grep -m1 '^## Version:' ForeverOptimizer/ForeverOptimizer.toc | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')"
+          echo "tag=$tag toc=$toc"
+          test "$tag" = "$toc"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r tests/requirements.txt
+      - name: Tests (no release if they fail)
+        run: python tests/run_tests.py
+
+      - name: Pack the addon (a zip holding the ForeverOptimizer folder) and its release.json
+        run: |
+          zipname="ForeverOptimizer-${GITHUB_REF_NAME}-forever.zip"
+          zip -r "$zipname" ForeverOptimizer
+          interface="$(grep -m1 '^## Interface:' ForeverOptimizer/ForeverOptimizer.toc | sed 's/^## Interface:[[:space:]]*//' | tr -d '\r')"
+          cat > release.json <<JSON
+          {
+            "releases": [
+              {
+                "name": "ForeverOptimizer",
+                "version": "${GITHUB_REF_NAME}",
+                "filename": "${zipname}",
+                "nolib": false,
+                "metadata": [{ "flavor": "forever", "interface": ${interface} }]
+              }
+            ]
+          }
+          JSON
+          python -c "import json; json.load(open('release.json'))"
+          echo "ZIP=$zipname" >> "$GITHUB_ENV"
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$ZIP" release.json \
+            --title "Forever Optimizer ${GITHUB_REF_NAME}" --generate-notes

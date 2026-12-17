@@ -1,0 +1,16 @@
+## Interface: 16001
+## Title: Forever Optimizer
+## Notes: Your raid plan from forever-optimizer.vercel.app: a checklist before the pull and cooldown timers on your own clock. Every class.
+## Author: mcbisken
+## Version: 1.0.0
+## SavedVariables: ForeverOptimizerDB
+## SavedVariablesPerCharacter: ForeverOptimizerCharDB
+## IconTexture: Interface\Icons\INV_Misc_Note_01
+## X-Website: https://forever-optimizer.vercel.app
+
+Core.lua
+Plan.lua
+Checklist.lua
+Timers.lua
+UI.lua
+Commands.lua
