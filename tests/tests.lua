@@ -224,7 +224,12 @@ TEST("a hidden spell id: the top players' rhythm, no error, and no count of your
   importFixture()
   MOCK.fire("ENCOUNTER_START", 3337, "Bandalar", 14, 20)
   MOCK.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", MOCK.SECRET)
-  MOCK.advance(190)
+  MOCK.advance(50)
+  local at50 = {}
+  for _, r in ipairs(Timers.Rows()) do at50[r.name] = r.left end
+  CHECK(math.abs(at50.Evocation - 72) < 1e-9, "Evocation counts down to its next slot (2:02): " .. at50.Evocation)
+  CHECK(math.abs(at50.Combustion - 136.5) < 1e-9, "Combustion counts down to 3:06.5: " .. at50.Combustion)
+  MOCK.advance(140)
   local combust
   for _, r in ipairs(Timers.Rows()) do if r.name == "Combustion" then combust = r end end
   CHECK(math.abs(combust.left - (186.5 - 190)) < 1e-9, "next slot at 3:06.5: " .. combust.left)
@@ -259,22 +264,14 @@ TEST("a death in an encounter does not end it; a short fight (a reset) says noth
   EQ(#MOCK.prints, 0, "under 15 s: quiet")
 end)
 
-TEST("a boss the plan does not have: the boss chosen in the window", function()
-  importFixture()
-  ns.char.bossId = 3338
-  MOCK.fire("ENCOUNTER_START", 4444, "Other", 14, 20)
-  CHECK(Timers.Running(), "running")
-  EQ(Timers.Fight().boss.id, 3338)
-  EQ(ns.char.bossId, 3338)
-end)
-
 TEST("no plan: an encounter starts nothing; a hidden encounter id is no error", function()
   ns.db.plans = {}
   MOCK.fire("ENCOUNTER_START", 3337, "Bandalar", 14, 20)
   CHECK(not Timers.Running(), "no plan")
   importFixture()
-  MOCK.fire("ENCOUNTER_START", MOCK.SECRET, "Bandalar", 14, 20)
-  CHECK(Timers.Running(), "the chosen boss")
+  MOCK.fire("ENCOUNTER_START", MOCK.SECRET, "Bandalar, Summit Guardian", 14, 20)
+  CHECK(Timers.Running(), "a hidden id: found by its name")
+  EQ(Timers.Fight().boss.id, 3337)
   Timers.Stop(true)
 end)
 
@@ -329,4 +326,106 @@ TEST("the checklist disappears after 30 seconds", function()
   CHECK(UI.checklist:IsShown(), "shown")
   MOCK.advance(31)
   CHECK(not UI.checklist:IsShown(), "gone")
+end)
+
+TEST("casts: the game sends only your own (a unit event for the player); the addon never compares the unit", function()
+  EQ(ns.eventFrame.unitEvents.UNIT_SPELLCAST_SUCCEEDED, "player")
+  CHECK(not ns.eventFrame.events.UNIT_SPELLCAST_SUCCEEDED, "not a plain event (every raid member's casts)")
+end)
+
+TEST("a hidden rhythm slot stays 'now' for a few seconds, then counts to the next", function()
+  importFixture()
+  MOCK.fire("ENCOUNTER_START", 3337, "Bandalar", 14, 20)
+  MOCK.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", MOCK.SECRET)
+  MOCK.advance(9)
+  local c
+  for _, r in ipairs(Timers.Rows()) do if r.name == "Combustion" then c = r end end
+  CHECK(math.abs(c.left - (6.5 - 9)) < 1e-9, "2.5 s after its slot: still now " .. c.left)
+  MOCK.advance(3)
+  for _, r in ipairs(Timers.Rows()) do if r.name == "Combustion" then c = r end end
+  CHECK(math.abs(c.left - (186.5 - 12)) < 1e-9, "5.5 s after: the next slot " .. c.left)
+end)
+
+TEST("weapon oils read with C_PaperDollInfo (WoW: Forever), the old globals only as a fallback", function()
+  MOCK.weapon = { main = true, off = false, offWeapon = true }
+  local w = Checklist.ReadWeapons()
+  EQ(w.mainhand, true); EQ(w.offhand, false); EQ(w.offWeapon, true)
+  MOCK.oldWeaponApi(true)
+  w = Checklist.ReadWeapons()
+  EQ(w.mainhand, true, "fallback"); EQ(w.offWeapon, true, "fallback")
+  MOCK.oldWeaponApi(false)
+  MOCK.weaponSecret = true
+  EQ(Checklist.ReadWeapons(), nil, "hidden")
+end)
+
+TEST("a cooldown this character does not know (a racial, another spec's spell) is left out of the timers", function()
+  importFixture()
+  MOCK.known = { [11129] = true }
+  MOCK.fire("ENCOUNTER_START", 3337, "Bandalar", 14, 20)
+  local rows = Timers.Rows()
+  EQ(#rows, 1); EQ(rows[1].name, "Combustion")
+end)
+
+TEST("a cooldown long overdue (never pressed) sorts below the ones coming up", function()
+  importFixture()
+  MOCK.spells[11129] = "Combustion"
+  MOCK.fire("ENCOUNTER_START", 3337, "Bandalar", 14, 20)
+  MOCK.advance(8)
+  MOCK.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 11129)
+  MOCK.advance(30)
+  local rows = Timers.Rows()
+  EQ(rows[1].name, "Combustion", "coming up first"); EQ(rows[2].name, "Evocation")
+end)
+
+TEST("a boss the plan does not have: no timers (never another boss's); its name still finds it when the ids differ", function()
+  importFixture()
+  MOCK.fire("ENCOUNTER_START", 9999, "Onyxia", 14, 20)
+  CHECK(not Timers.Running(), "no timers for a boss outside the plan")
+  CHECK(MOCK.printed("no plan for Onyxia"), MOCK.lastPrint())
+  MOCK.fire("ENCOUNTER_END", 9999, "Onyxia", 14, 20, 1)
+  MOCK.fire("ENCOUNTER_START", 1084, "Second Boss", 14, 20)
+  CHECK(Timers.Running(), "found by name")
+  EQ(Timers.Fight().boss.id, 3338)
+  EQ(ns.char.bossId, 3338)
+end)
+
+TEST("plans are kept per spec: a Frost plan does not replace the Fire plan; each character uses the one it imported", function()
+  importFixture()
+  local frost = string.gsub(FIXTURE_PLAN, "spec Mage Fire", "spec Mage Frost")
+  local ok = UI.Import(frost)
+  CHECK(ok, "frost imported")
+  CHECK(ns.db.plans["Mage-Fire"] ~= nil, "fire kept")
+  CHECK(ns.db.plans["Mage-Frost"] ~= nil, "frost kept")
+  EQ(ns.currentPlan().spec, "Frost")
+  ns.char.planKey = "Mage-Fire"
+  EQ(ns.currentPlan().spec, "Fire", "the other character")
+  ns.char.planKey = nil
+  CHECK(ns.currentPlan() ~= nil, "a new character of the class gets one of them")
+end)
+
+TEST("a cooldown under a second in a pasted plan is not a cooldown (skipped)", function()
+  local tiny = string.gsub(FIXTURE_PLAN, "cd 120000 2000", "cd 1 2000")
+  local p = Plan.Parse(tiny)
+  CHECK(p ~= nil, "still a plan")
+  EQ(#p.bosses[1].cds, 1, "the 1 ms row is skipped")
+end)
+
+TEST("the timers let clicks through in combat (they can be dragged out of combat only)", function()
+  importFixture()
+  MOCK.fire("ENCOUNTER_START", 3337, "Bandalar", 14, 20)
+  MOCK.combat = true
+  MOCK.fire("PLAYER_REGEN_DISABLED")
+  EQ(UI.timers.mouse, false)
+  MOCK.combat = false
+  MOCK.fire("PLAYER_REGEN_ENABLED")
+  EQ(UI.timers.mouse, true)
+end)
+
+TEST("/fo debug shows the last error the addon caught (or that there is none)", function()
+  ns.lastError = nil
+  ns.Command("debug")
+  CHECK(MOCK.printed("no errors"), MOCK.lastPrint())
+  ns.lastError = "Timers.lua:1: boom"
+  ns.Command("debug")
+  CHECK(MOCK.printed("Timers.lua:1: boom"), MOCK.lastPrint())
 end)

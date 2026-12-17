@@ -15,7 +15,7 @@ end
 
 --- A plain number we may use, or nil (nil, a secret, or not a number).
 function ns.num(v)
-  if v == nil or ns.isSecret(v) or type(v) ~= "number" then return nil end
+  if ns.isSecret(v) or type(v) ~= "number" then return nil end
   return v
 end
 
@@ -40,11 +40,11 @@ local CLASS_NAMES = {
 }
 function ns.playerClass()
   local token = UnitClassBase and UnitClassBase("player")
-  if token == nil or ns.isSecret(token) then return nil end
+  if ns.isSecret(token) or type(token) ~= "string" then return nil end
   return CLASS_NAMES[token]
 end
 
--- Saved data: plans per class (account-wide, a plan is for a spec, not a character), settings per character.
+-- Saved data: plans per spec ("Mage-Fire", account-wide), and per character its settings and the plan it uses.
 ns.defaults = { timers = true, checklistOnReadyCheck = true, timersPoint = nil }
 
 function ns.initDB()
@@ -58,13 +58,25 @@ function ns.initDB()
   ns.char = ForeverOptimizerCharDB
 end
 
---- The plan for the player's class (parsed again from the saved text), or nil.
+--- The key a plan is kept under.
+function ns.planKey(plan) return plan.class .. "-" .. plan.spec end
+
+--- The plan this character uses (the one it imported last, else one of its class), parsed again from the saved text; or nil.
 function ns.currentPlan()
   local class = ns.playerClass()
-  local saved = class and ns.db and ns.db.plans[class]
+  if not class or not ns.db then return nil end
+  local key = ns.char and ns.char.planKey
+  local saved = type(key) == "string" and string.sub(key, 1, #class + 1) == class .. "-" and ns.db.plans[key] or nil
+  if not saved then
+    local keys = {}
+    for k in pairs(ns.db.plans) do
+      if type(k) == "string" and string.sub(k, 1, #class + 1) == class .. "-" then table.insert(keys, k) end
+    end
+    table.sort(keys)
+    saved = keys[1] and ns.db.plans[keys[1]]
+  end
   if not saved or type(saved.text) ~= "string" then return nil end
-  local plan = ns.Plan.Parse(saved.text)
-  return plan
+  return (ns.Plan.Parse(saved.text))
 end
 
 --- The boss chosen in the window (or met at the pull), from the current plan.
@@ -95,6 +107,15 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if not ok then ns.lastError = tostring(err) end
   end
 end)
+
+--- An event for one unit only: the game filters it, so the handler never compares a unit that may be secret.
+function ns.onUnit(event, unit, fn)
+  if not handlers[event] then
+    handlers[event] = {}
+    if frame.RegisterUnitEvent then frame:RegisterUnitEvent(event, unit) end
+  end
+  table.insert(handlers[event], fn)
+end
 
 ns.on("ADDON_LOADED", function(name)
   if name == ADDON then ns.initDB() end

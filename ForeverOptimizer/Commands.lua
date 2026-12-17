@@ -8,6 +8,7 @@ local HELP = {
   "/fo start  start the timers by hand (a target dummy); they stop when you leave combat",
   "/fo stop  stop the timers",
   "/fo reset  put the timers back in the middle of the screen",
+  "/fo debug  show the last error the addon caught (for a bug report)",
 }
 
 function ns.Command(msg)
@@ -23,6 +24,8 @@ function ns.Command(msg)
     if boss then ns.Timers.Start(boss, nil) else ns.print("no plan yet: /fo import") end
   elseif cmd == "stop" then
     ns.Timers.Stop(false)
+  elseif cmd == "debug" then
+    ns.print(ns.lastError and ("last error: " .. ns.lastError) or "no errors caught since the game started.")
   elseif cmd == "reset" then
     ns.char.timersPoint = nil
     if ns.UI.timers then

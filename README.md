@@ -4,8 +4,8 @@ The in-game companion to [forever-optimizer.vercel.app](https://forever-optimize
 The site compares your Warcraft Logs fights with the top players of your spec; the addon brings their plan into the game:
 
 - **Before the pull:** at a ready check (or `/fo check`) it looks at your buffs and weapon oils and names what most top players of your spec have up that you do not. Out of combat only.
-- **In the boss fight:** timers for your big cooldowns, on the addon's own clock: due when the top players press them, then one cooldown after your own press.
-- **After the kill:** how many chances you had to press each cooldown and how many you used, and your casts per minute against the top players.
+- **In the boss fight:** timers for your big cooldowns (the ones top players press every time they are ready, and only those your character knows), on the addon's own clock: due when the top players press them, then one cooldown after your own press. The boss is found by its encounter id, or by its name; a boss the plan does not have starts no timers.
+- **After the fight:** how many chances you had to press each cooldown and how many you used, and your casts per minute against the top players.
 
 It reads no buffs in combat and never plays for you: WoW: Forever hides much of combat from addons ("secret" values), and the addon keeps to what the game allows. When the game hides which spell you cast, the timers keep the top players' rhythm instead.
 
@@ -13,18 +13,18 @@ It reads no buffs in combat and never plays for you: WoW: Forever hides much of 
 
 ## Install
 
-**WowUp:** choose *World of Warcraft Forever* at the top, go to *Get Addons → Install from URL*, paste
+**WowUp:** choose *World of Warcraft: Forever* at the top, go to *Get Addons → Install from URL*, paste
 `https://github.com/mcbisken/forever-optimizer-addon` and install. WowUp updates it from the newest release
 (each release has a `-forever.zip` and a `release.json` with the `forever` flavor).
 
 **By hand:** download the `-forever.zip` from the [latest release](https://github.com/mcbisken/forever-optimizer-addon/releases/latest)
-and unzip it so you get `World of Warcraft\_forever_\Interface\AddOns\ForeverOptimizer`.
+and unzip it into `World of Warcraft\_forever_\Interface\AddOns`, so you get `...\AddOns\ForeverOptimizer`. Restart the game.
 
 ## Use
 
-1. On the site, open **Addon**, pick your spec and raid, and copy the plan.
+1. On the site, open **Addon**, pick your spec (all raids are in the plan by default), and copy the plan.
 2. In the game, type `/fo`, choose **Import plan**, paste (Ctrl+V) and choose **Import**.
-3. That's it: the checklist shows at ready checks, the timers in boss fights.
+3. That's it: the checklist shows at ready checks, the timers in boss fights. Plans are kept per spec: each character uses the one it imported last.
 
 | Command | What it does |
 | --- | --- |
@@ -33,6 +33,7 @@ and unzip it so you get `World of Warcraft\_forever_\Interface\AddOns\ForeverOpt
 | `/fo check` | check your buffs for the chosen boss (out of combat) |
 | `/fo start`, `/fo stop` | run the timers by hand, e.g. on a target dummy (they stop when you leave combat) |
 | `/fo reset` | put the timers back in the middle of the screen |
+| `/fo debug` | show the last error the addon caught (paste it into an issue) |
 
 ## The plan text
 

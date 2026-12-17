@@ -12,11 +12,31 @@ function InCombatLockdown() return MOCK.combat end
 function UnitAffectingCombat() return MOCK.combat end
 function UnitClassBase() return MOCK.class end
 function IsInInstance() return MOCK.inInstance[1], MOCK.inInstance[2] end
-function GetWeaponEnchantInfo()
-  if MOCK.weaponSecret then return MOCK.SECRET end
-  return MOCK.weapon.main, 0, 0, 0, MOCK.weapon.off, 0, 0, 0
+INVSLOT_MAINHAND, INVSLOT_OFFHAND = 16, 17
+-- Weapon enchants as WoW: Forever has them (C_PaperDollInfo); the old globals only in MOCK.oldWeaponApi.
+C_PaperDollInfo = {
+  GetTemporaryEnchantmentInfo = function(slot)
+    if MOCK.weaponSecret then return MOCK.SECRET end
+    local has = (slot == 16 and MOCK.weapon.main) or (slot == 17 and MOCK.weapon.off)
+    if has then return { enchantID = 1, remainingTimeMs = 1, chargesRemaining = 0, hasExpirationTime = true } end
+    return nil
+  end,
+  OffhandHasWeapon = function() return MOCK.weapon.offWeapon end,
+}
+MOCK.paperDoll = C_PaperDollInfo
+function MOCK.oldWeaponApi(on)
+  if on then
+    C_PaperDollInfo = nil
+    GetWeaponEnchantInfo = function() return MOCK.weapon.main, 0, 0, 0, MOCK.weapon.off, 0, 0, 0 end
+    OffhandHasWeapon = function() return MOCK.weapon.offWeapon end
+  else
+    C_PaperDollInfo, GetWeaponEnchantInfo, OffhandHasWeapon = MOCK.paperDoll, nil, nil
+  end
 end
-function OffhandHasWeapon() return MOCK.weapon.offWeapon end
+-- Spells you know: all, unless a test lists them.
+C_SpellBook = {
+  IsSpellKnownOrInSpellBook = function(id) return MOCK.known == nil or MOCK.known[id] == true end,
+}
 function print(...) local t = {}; for i = 1, select("#", ...) do t[i] = tostring(select(i, ...)) end; table.insert(MOCK.prints, table.concat(t, " ")) end
 function date(fmt) return "2026-12-17" end
 
@@ -63,12 +83,14 @@ function Widget:Disable() self.enabled = false end
 function Widget:IsEnabled() return self.enabled end
 function Widget:SetTexture(t) self.texture = t end
 function Widget:RegisterEvent(e) self.events[e] = true end
+function Widget:RegisterUnitEvent(e, unit) self.unitEvents[e] = unit end
+function Widget:EnableMouse(on) self.mouse = on and true or false end
 function Widget:GetPoint() return "CENTER", nil, "CENTER", 10, 20 end
 function Widget:CreateFontString() return MOCK.widget("FontString") end
 function Widget:CreateTexture() return MOCK.widget("Texture") end
 
 function MOCK.widget(kind, name)
-  local w = setmetatable({ kind = kind, name = name, scripts = {}, events = {}, shown = true, enabled = true }, Widget)
+  local w = setmetatable({ kind = kind, name = name, scripts = {}, events = {}, unitEvents = {}, shown = true, enabled = true }, Widget)
   table.insert(MOCK.frames, w)
   if name then _G[name] = w end
   return w
@@ -79,7 +101,9 @@ UIParent = MOCK.widget("Frame", "UIParent")
 function MOCK.click(w) w.scripts.OnClick(w) end
 function MOCK.fire(event, ...)
   for _, f in ipairs(MOCK.frames) do
-    if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+    -- A unit event reaches a frame only for the unit it registered (the game filters, the addon never compares).
+    local fires = f.events[event] or (f.unitEvents[event] ~= nil and f.unitEvents[event] == select(1, ...))
+    if fires and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
   end
 end
 function MOCK.advance(sec)
@@ -100,6 +124,8 @@ function MOCK.reset()
   MOCK.now, MOCK.combat, MOCK.class, MOCK.auras, MOCK.auraLock = 1000, false, "MAGE", {}, false
   MOCK.weapon = { main = false, off = false, offWeapon = false }
   MOCK.weaponSecret = false
+  MOCK.known = nil
+  MOCK.oldWeaponApi(false)
   MOCK.inInstance = { true, "raid" }
   MOCK.prints, MOCK.tickers, MOCK.afters = {}, {}, {}
 end

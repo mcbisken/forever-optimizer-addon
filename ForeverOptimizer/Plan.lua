@@ -85,7 +85,8 @@ function Plan.Parse(text)
       if slot == "mainhand" or slot == "offhand" then boss.weapon[slot] = tonumber(pct) end
     elseif boss and key == "cd" then
       local cd, first, idf, name = string.match(rest, "^(%d+)%s+(%d+)%s+([%d,%-]+)%s+(.+)$")
-      if cd and tonumber(cd) > 0 and #boss.cds < MAX_ROWS then
+      -- Under a second is not a cooldown (and would make the rhythm loop spin).
+      if cd and tonumber(cd) >= 1000 and #boss.cds < MAX_ROWS then
         table.insert(boss.cds, { cd = tonumber(cd) / 1000, first = tonumber(first) / 1000, ids = ids(idf), name = name })
       end
     elseif boss and key == "rate" then

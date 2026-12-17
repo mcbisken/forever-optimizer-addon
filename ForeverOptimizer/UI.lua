@@ -154,7 +154,7 @@ function UI.Refresh()
     f.boss:SetText("")
     f.detail:SetText("")
   else
-    local saved = ns.db.plans[plan.class]
+    local saved = ns.db.plans[ns.planKey(plan)]
     f.plan:SetText(ns.Plan.Label(plan) .. MUTED .. string.format(" (%d bosses, made %s)|r", #plan.bosses, plan.date or (saved and saved.imported) or "?"))
     local b = ns.currentBoss(plan)
     f.boss:SetText(b.name)
@@ -240,7 +240,8 @@ function UI.Import(textIn)
   if class and plan.class ~= class then
     return false, "This plan is for " .. ns.Plan.Label(plan) .. "; this character is a " .. class .. "."
   end
-  ns.db.plans[plan.class] = { text = textIn, imported = date and date("%Y-%m-%d") or nil }
+  ns.db.plans[ns.planKey(plan)] = { text = textIn, imported = date and date("%Y-%m-%d") or nil }
+  ns.char.planKey = ns.planKey(plan)
   ns.char.bossId = plan.bosses[1].id
   UI.Refresh()
   return true, string.format("plan for %s imported: %d bosses.", ns.Plan.Label(plan), #plan.bosses)
@@ -375,3 +376,11 @@ function UI.UpdateTimers(rows)
   end
   f:SetHeight(8 + math.max(1, shown) * 22)
 end
+
+-- In combat the timers let clicks and camera drags through; out of combat they can be moved again.
+ns.on("PLAYER_REGEN_DISABLED", function()
+  if UI.timers then UI.timers:EnableMouse(false) end
+end)
+ns.on("PLAYER_REGEN_ENABLED", function()
+  if UI.timers then UI.timers:EnableMouse(true) end
+end)

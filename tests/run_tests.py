@@ -13,7 +13,8 @@ ADDON = os.path.join(ROOT, "ForeverOptimizer")
 TOC = os.path.join(ADDON, "ForeverOptimizer.toc")
 
 # Globals the addon may write; anything else is a leak (a missing "local").
-ALLOWED = {"FO", "ForeverOptimizerDB", "ForeverOptimizerCharDB", "SLASH_FOREVEROPTIMIZER1", "SLASH_FOREVEROPTIMIZER2"}
+# GetWeaponEnchantInfo, OffhandHasWeapon and C_PaperDollInfo: written by the stand-in game (MOCK.oldWeaponApi), not the addon.
+ALLOWED = {"FO", "ForeverOptimizerDB", "ForeverOptimizerCharDB", "SLASH_FOREVEROPTIMIZER1", "SLASH_FOREVEROPTIMIZER2", "GetWeaponEnchantInfo", "OffhandHasWeapon", "C_PaperDollInfo"}
 
 
 def toc_files():

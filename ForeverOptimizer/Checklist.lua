@@ -15,8 +15,8 @@ function Checklist.ReadBuffs()
   for i = 1, 80 do
     local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
     if not ok then return nil, "hidden" end
-    if aura == nil then break end
     if ns.isSecret(aura) then return nil, "hidden" end
+    if aura == nil then break end
     local id, name = aura.spellId, aura.name
     if ns.isSecret(id) or ns.isSecret(name) then return nil, "hidden" end
     if type(id) == "number" then byId[id] = true end
@@ -33,13 +33,30 @@ local function has(buffs, row)
 end
 
 --- Weapon enchants now: mainhand, offhand (nil when it cannot be read), and whether the off hand holds a weapon.
+-- WoW: Forever has these in C_PaperDollInfo (the globals are only a fallback the game may leave out).
+local function tempEnchant(slot)
+  local ok, info = pcall(C_PaperDollInfo.GetTemporaryEnchantmentInfo, slot)
+  if not ok or ns.isSecret(info) then return nil end
+  return info ~= nil
+end
+
 function Checklist.ReadWeapons()
-  if not GetWeaponEnchantInfo then return nil end
-  local ok, main, _, _, _, off = pcall(GetWeaponEnchantInfo)
-  if not ok or ns.isSecret(main) or ns.isSecret(off) then return nil end
-  local offWeapon = OffhandHasWeapon and OffhandHasWeapon()
-  if ns.isSecret(offWeapon) then offWeapon = false end
-  return { mainhand = main and true or false, offhand = off and true or false, offWeapon = offWeapon and true or false }
+  local main, off, offWeapon
+  if C_PaperDollInfo and C_PaperDollInfo.GetTemporaryEnchantmentInfo then
+    main, off = tempEnchant(INVSLOT_MAINHAND or 16), tempEnchant(INVSLOT_OFFHAND or 17)
+    if main == nil or off == nil then return nil end
+    local ok, w = pcall(C_PaperDollInfo.OffhandHasWeapon)
+    offWeapon = ok and not ns.isSecret(w) and w == true
+  elseif GetWeaponEnchantInfo then
+    local ok, m, _, _, _, o = pcall(GetWeaponEnchantInfo)
+    if not ok or ns.isSecret(m) or ns.isSecret(o) then return nil end
+    main, off = m and true or false, o and true or false
+    local ok2, w = pcall(OffhandHasWeapon or function() return false end)
+    offWeapon = ok2 and not ns.isSecret(w) and w and true or false
+  else
+    return nil
+  end
+  return { mainhand = main, offhand = off, offWeapon = offWeapon }
 end
 
 --- The checklist for one boss: rows { name, have, needed, pct }, or nil and a reason ("combat", "hidden", "unavailable").

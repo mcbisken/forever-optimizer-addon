@@ -8,6 +8,10 @@ local Timers = {}
 ns.Timers = Timers
 
 Timers.TICK = 0.2
+--- A slot of the top players' rhythm reads "now" this many seconds, then the timer counts to the next.
+Timers.GRACE = 5
+--- A cooldown overdue longer than this (never pressed) sorts below the ones coming up.
+Timers.OVERDUE = 10
 local fight -- { boss, start, encounter, tracking, rows = { { plan row, next, casts, last } }, rates = { { plan row, casts } } }
 
 local function now() return GetTime() end
@@ -21,7 +25,7 @@ function Timers.Start(boss, encounterId)
   if fight then Timers.Stop(true) end
   fight = { boss = boss, start = now(), encounter = encounterId, tracking = true, hidden = false, rows = {}, rates = {} }
   for _, cd in ipairs(boss.cds) do
-    table.insert(fight.rows, { plan = cd, next = cd.first, casts = 0 })
+    if Timers.Knows(cd) then table.insert(fight.rows, { plan = cd, next = cd.first, casts = 0 }) end
   end
   for _, r in ipairs(boss.rates) do
     table.insert(fight.rates, { plan = r, casts = 0 })
@@ -30,6 +34,20 @@ function Timers.Start(boss, encounterId)
   if C_Timer and C_Timer.NewTicker then
     fight.ticker = C_Timer.NewTicker(Timers.TICK, function() Timers.Update() end)
   end
+end
+
+--- Does this character have the spell? Rows without ids, or when the game cannot say, count as known.
+function Timers.Knows(row)
+  if #row.ids == 0 or not (C_SpellBook and C_SpellBook.IsSpellKnownOrInSpellBook) then return true end
+  local answered = false
+  for _, id in ipairs(row.ids) do
+    local ok, known = pcall(C_SpellBook.IsSpellKnownOrInSpellBook, id)
+    if ok and not ns.isSecret(known) then
+      answered = true
+      if known == true then return true end
+    end
+  end
+  return not answered
 end
 
 --- Seconds from the pull.
@@ -45,11 +63,12 @@ function Timers.Rows()
   for _, row in ipairs(fight.rows) do
     if not fight.tracking then
       -- The top players' rhythm: the next slot from the first press on, one cooldown apart.
-      while row.next + row.plan.cd <= t do row.next = row.next + row.plan.cd end
+      while row.next + Timers.GRACE < t do row.next = row.next + row.plan.cd end
     end
     table.insert(out, { name = row.plan.name, ids = row.plan.ids, left = row.next - t, casts = row.casts })
   end
-  table.sort(out, function(a, b) return a.left < b.left end)
+  local function key(r) return r.left < -Timers.OVERDUE and 1e6 + r.left or r.left end
+  table.sort(out, function(a, b) return key(a) < key(b) end)
   return out
 end
 
@@ -60,7 +79,7 @@ end
 --- A spell you cast (from UNIT_SPELLCAST_SUCCEEDED).
 function Timers.OnCast(spellID)
   if not fight then return end
-  if spellID == nil or ns.isSecret(spellID) then
+  if ns.isSecret(spellID) or spellID == nil then
     -- Hidden by the game: from now on, the rhythm of the top players (and no summary of your casts).
     fight.tracking = false
     fight.hidden = true
@@ -122,20 +141,34 @@ function Timers.Stop(quiet)
   for _, line in ipairs(Timers.Summary(f, duration)) do ns.print("  " .. line) end
 end
 
--- The pull: the boss from the encounter when the plan has it, otherwise the one chosen in the window.
+-- The pull: the plan's boss with this encounter id, or else with this name (in case the game's ids differ from
+-- Warcraft Logs'). A boss the plan does not have starts nothing: never another boss's timers.
 -- Only boss encounters start the timers (no trash pull); "/fo start" starts them by hand (a target dummy).
-ns.on("ENCOUNTER_START", function(encounterID)
-  local plan = ns.currentPlan()
-  if not plan then return end
+function Timers.BossFor(plan, encounterID, encounterName)
   local id = ns.num(encounterID)
   for _, b in ipairs(plan.bosses) do
-    if b.id == id then
-      ns.char.bossId = b.id
-      Timers.Start(b, id)
-      return
+    if id and b.id == id then return b end
+  end
+  if not ns.isSecret(encounterName) and type(encounterName) == "string" then
+    local name = string.lower(encounterName)
+    for _, b in ipairs(plan.bosses) do
+      if string.lower(b.name) == name then return b end
     end
   end
-  Timers.Start(ns.currentBoss(plan), id or 0)
+  return nil
+end
+
+ns.on("ENCOUNTER_START", function(encounterID, encounterName)
+  local plan = ns.currentPlan()
+  if not plan then return end
+  local b = Timers.BossFor(plan, encounterID, encounterName)
+  if not b then
+    local name = (not ns.isSecret(encounterName) and type(encounterName) == "string") and encounterName or "this boss"
+    ns.print("no plan for " .. name .. ": get the plan for its raid on the site.")
+    return
+  end
+  ns.char.bossId = b.id
+  Timers.Start(b, ns.num(encounterID) or 0)
 end)
 
 ns.on("ENCOUNTER_END", function()
@@ -147,7 +180,7 @@ ns.on("PLAYER_REGEN_ENABLED", function()
   if fight and fight.encounter == nil then Timers.Stop(false) end
 end)
 
-ns.on("UNIT_SPELLCAST_SUCCEEDED", function(unit, _, spellID)
-  if unit ~= "player" then return end
+-- Your own casts only: the game filters by unit, so the unit (which may be secret) is never compared.
+ns.onUnit("UNIT_SPELLCAST_SUCCEEDED", "player", function(_, _, spellID)
   Timers.OnCast(spellID)
 end)
