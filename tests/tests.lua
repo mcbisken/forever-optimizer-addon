@@ -320,6 +320,26 @@ TEST("slash commands: help for anything unknown", function()
   EQ(SlashCmdList.FOREVEROPTIMIZER, ns.Command)
 end)
 
+TEST("what to practise (train lines, from your own fights): read before the bosses, at most 8, unknown to older plans", function()
+  local text = "FO1\nspec Mage Fire\ntrain Keep Scorch up\ntrain Hit by Flame Wreath 6 times\nboss 7 B\ntrain not here\nend 5"
+  local p, err = Plan.Parse(text)
+  CHECK(p ~= nil, err)
+  EQ(#p.train, 2); EQ(p.train[1], "Keep Scorch up"); EQ(p.train[2], "Hit by Flame Wreath 6 times")
+  EQ(#Plan.Parse(FIXTURE_PLAN).train, 0)
+  local many = { "FO1", "spec Mage Fire" }
+  for i = 1, 12 do table.insert(many, "train T" .. i) end
+  table.insert(many, "boss 7 B"); table.insert(many, "end " .. (#many - 1))
+  EQ(#Plan.Parse(table.concat(many, "\n")).train, 8)
+end)
+
+TEST("the checklist names what you practise (also at a ready check)", function()
+  ns.db.plans = {}
+  local ok, msg = UI.Import("FO1\nspec Mage Fire\ntrain Keep Scorch up\nboss 3337 Bandalar\npull 100 17628 Supreme Power\nend 4")
+  CHECK(ok, msg)
+  Checklist.Run(ns.currentBoss())
+  CHECK(MOCK.printed("Practise: Keep Scorch up"), MOCK.lastPrint())
+end)
+
 TEST("the checklist disappears after 30 seconds", function()
   importFixture()
   Checklist.Run(ns.currentBoss())

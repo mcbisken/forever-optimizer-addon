@@ -9,6 +9,7 @@
 --   weapon <mainhand|offhand> <percent with a temporary weapon enchant>
 --   cd <cooldown ms> <median first press ms> <spell ids or -> <spell name>
 --   rate <casts per active minute> <spell ids or -> <spell name>
+--   train <what to practise, from your own fights> (before the first boss)
 --   end <number of lines between the first line and this one>
 --
 -- Lines it does not know are skipped, so a newer site can add some; a missing or wrong "end" means the paste was cut.
@@ -21,6 +22,7 @@ Plan.VERSION = "FO1"
 local MAX_TEXT = 200000
 local MAX_BOSSES = 40
 local MAX_ROWS = 80
+local MAX_TRAIN = 8
 
 local function ids(field)
   local out = {}
@@ -51,7 +53,7 @@ function Plan.Parse(text)
     end
     return nil, "That is not a plan from " .. ns.SITE .. " (it should start with FO1)."
   end
-  local plan = { bosses = {} }
+  local plan = { bosses = {}, train = {} }
   local boss
   local ended = false
   for i = 2, #lines do
@@ -67,6 +69,9 @@ function Plan.Parse(text)
       plan.class, plan.spec = class, spec
     elseif key == "date" then
       plan.date = string.match(rest, "^(%d%d%d%d%-%d%d%-%d%d)$")
+    elseif key == "train" and not boss and #plan.bosses == 0 then
+      local text = string.gsub(rest, "|", "")
+      if text ~= "" and #plan.train < MAX_TRAIN then table.insert(plan.train, text) end
     elseif key == "boss" then
       local id, name = string.match(rest, "^(%d+)%s+(.+)$")
       if id and #plan.bosses < MAX_BOSSES then

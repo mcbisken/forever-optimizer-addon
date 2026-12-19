@@ -111,6 +111,9 @@ function Checklist.Run(boss, quiet)
   else
     ns.print(boss.name .. ": missing " .. table.concat(missing, ", ") .. ".")
   end
+  -- What you practise (from your own fights on the site): a reminder before each pull.
+  local plan = ns.currentPlan()
+  if plan and plan.train and #plan.train > 0 then ns.print("Practise: " .. table.concat(plan.train, "; ") .. ".") end
   if ns.UI and ns.UI.ShowChecklist then ns.UI.ShowChecklist(boss, rows) end
   return rows
 end

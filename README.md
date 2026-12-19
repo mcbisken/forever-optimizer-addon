@@ -3,7 +3,7 @@
 The in-game companion to [forever-optimizer.vercel.app](https://forever-optimizer.vercel.app) for **WoW: Forever**, for every class.
 The site compares your Warcraft Logs fights with the top players of your spec; the addon brings their plan into the game:
 
-- **Before the pull:** at a ready check (or `/fo check`) it looks at your buffs and weapon oils and names what most top players of your spec have up that you do not. Out of combat only.
+- **Before the pull:** at a ready check (or `/fo check`) it looks at your buffs and weapon oils and names what most top players of your spec have up that you do not. Out of combat only. It also names what you practise: the findings that keep coming back in your own kills analysed on the site (pick your character when you copy the plan).
 - **In the boss fight:** timers for your big cooldowns (the ones top players press every time they are ready, and only those your character knows), on the addon's own clock: due when the top players press them, then one cooldown after your own press. The boss is found by its encounter id, or by its name; a boss the plan does not have starts no timers.
 - **After the fight:** how many chances you had to press each cooldown and how many you used, and your casts per minute against the top players.
 
@@ -44,6 +44,7 @@ is the golden file both the site's tests and this addon's tests use.
 FO1
 spec <Class> <Spec>
 date <yyyy-mm-dd>
+train <what to practise, from your own fights> (0 to 8 lines, before the first boss)
 boss <encounter id> <boss name>
 n <top logs behind this boss>
 pull <percent of top players> <spell ids or -> <buff name>
